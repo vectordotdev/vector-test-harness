@@ -16,6 +16,8 @@ use crate::{
     cli::{
         BenchArgs, BuildArgs, FlamegraphArgs, GenerateArgs, ProfileArgs, ProfileTool, WorkloadArgs,
     },
+    delivery::environment,
+    result_bundle,
     runtime::{check_file, identifier, sha256, Invocation, Runtime, INTERRUPTED},
 };
 
@@ -348,7 +350,23 @@ pub fn bench(runtime: &Runtime, args: BenchArgs) -> Result<()> {
     if let Some(path) = &baseline {
         check_file(path)?;
     }
-    runtime.mkdir(&workload.output)?;
+    for revision in [&args.vector_revision, &args.baseline_revision]
+        .into_iter()
+        .flatten()
+    {
+        result_bundle::verify_revision(revision)?;
+    }
+    if runtime.dry_run {
+        runtime.mkdir(&workload.output)?;
+    } else {
+        fs::create_dir_all(
+            workload
+                .output
+                .parent()
+                .context("benchmark output has no parent")?,
+        )?;
+        fs::create_dir(&workload.output).context("benchmark output must be a new directory")?;
+    }
     let mut records = vec![];
     for config in &workload.configs {
         let binaries: Vec<(&str, &Path)> = baseline
@@ -411,12 +429,17 @@ pub fn bench(runtime: &Runtime, args: BenchArgs) -> Result<()> {
             .filter(|output| output.status.success())
             .map(|output| !output.stdout.is_empty())
     });
-    let document = json!({"schema_version":1,"method":"wall-clock-with-streamed-input-v1","case":args.workload.case,"harness_revision":revision,"harness_dirty":dirty,"harness_binary_sha256":sha256(&std::env::current_exe()?)?,"harness_version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"architecture":std::env::consts::ARCH,"warmup":args.warmup,"input":workload.input,"input_sha256":workload.input.as_deref().map(sha256).transpose()?,"results":records});
-    runtime.write(
-        &workload.output.join("benchmark.json"),
-        serde_json::to_string_pretty(&document)?.as_bytes(),
-    )?;
-    println!("{}", workload.output.join("benchmark.json").display());
+    let setting = |key| {
+        runtime
+            .get(key)
+            .as_deref()
+            .and_then(|n| n.parse::<u64>().ok())
+    };
+    let document = json!({"schema_version":1,"method":"wall-clock-with-streamed-input-v1","case":args.workload.case,"harness_revision":revision,"harness_dirty":dirty,"harness_binary_sha256":sha256(&std::env::current_exe()?)?,"harness_version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"architecture":std::env::consts::ARCH,"environment":environment::capture(),"vector_threads":setting("VECTOR_THREADS"),"vector_chunk_size_events":setting("VECTOR_CHUNK_SIZE_EVENTS"),"warmup":args.warmup,"input":workload.input,"input_sha256":workload.input.as_deref().map(sha256).transpose()?,"results":records});
+    let report = workload.output.join("benchmark.json");
+    runtime.write(&report, serde_json::to_string_pretty(&document)?.as_bytes())?;
+    result_bundle::benchmark(&report, args.vector_revision, args.baseline_revision)?;
+    println!("{}", report.display());
     Ok(())
 }
 

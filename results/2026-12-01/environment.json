@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "os": "linux",
+  "architecture": "x86_64",
+  "os_release": "Ubuntu 22.04.5 LTS",
+  "kernel_release": "6.8.0-1069-aws",
+  "cpu_model": "Intel(R) Xeon(R) Platinum 8275CL CPU @ 3.00GHz",
+  "logical_cpus": 8,
+  "threads_per_core": 1,
+  "memory_bytes": 32911278080,
+  "instance_type": "c5.4xlarge"
+}

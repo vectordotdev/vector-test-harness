@@ -868,6 +868,7 @@ fn standalone_benchmark_streams_gzip_and_records_raw_samples() {
     gzip.write_all(b"one\ntwo\nthree\n").unwrap();
     gzip.finish().unwrap();
     let binary = tools().path().join("vector");
+    let revision = "17e017e3c07bca3f2048f7cc4ec618a23d9289c5";
     let output = fixture
         .command()
         .env("VTH_TEST_BYTES", fixture.root().join("bytes"))
@@ -876,6 +877,8 @@ fn standalone_benchmark_streams_gzip_and_records_raw_samples() {
             "stdin_to_blackhole",
             "--vector-bin",
             binary.to_str().unwrap(),
+            "--vector-revision",
+            revision,
             "--baseline-bin",
             binary.to_str().unwrap(),
             "--input",
@@ -909,6 +912,16 @@ fn standalone_benchmark_streams_gzip_and_records_raw_samples() {
     assert_eq!(results["input_sha256"].as_str().unwrap().len(), 64);
     assert!(results["harness_revision"].is_null());
     assert_eq!(results["harness_binary_sha256"].as_str().unwrap().len(), 64);
+    let bundle: Value =
+        serde_json::from_slice(&fs::read(fixture.root().join("out/results.json")).unwrap())
+            .unwrap();
+    assert!(fixture.root().join("out/environment.json").is_file());
+    let record = &bundle["results"][0];
+    assert_eq!(record["subject"]["source_revision"], revision);
+    let samples = record["samples"].as_array().unwrap();
+    assert_eq!(samples.len(), 4);
+    assert!(samples.iter().all(|sample| sample["outcome"] == "completed"
+        && sample["verification"]["kind"] == "process_exit_only"));
     assert_eq!(
         fixture
             .invocations()

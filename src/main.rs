@@ -7,6 +7,7 @@ mod guest;
 mod infra;
 mod local;
 mod matrix;
+mod result_bundle;
 mod runtime;
 
 use anyhow::{bail, Result};
@@ -52,7 +53,10 @@ fn execute(cli: Cli, inherited: Option<Runtime>) -> Result<()> {
         nested.root = nested.root.or(cli.root);
         nested.dry_run |= cli.dry_run;
         nested.no_dotenv |= cli.no_dotenv;
-        nested.no_dotenv |= matches!(&nested.command, Commands::Campaign(_));
+        nested.no_dotenv |= matches!(
+            &nested.command,
+            Commands::Campaign(_) | Commands::CollectResults(_)
+        );
         let mut runtime = Runtime::new(nested.root.as_deref(), nested.no_dotenv, nested.dry_run)?;
         runtime.container_keys()?;
         return execute(nested, Some(runtime));
@@ -61,7 +65,11 @@ fn execute(cli: Cli, inherited: Option<Runtime>) -> Result<()> {
         Some(runtime) => runtime,
         None => Runtime::new(
             cli.root.as_deref(),
-            cli.no_dotenv || matches!(&cli.command, Commands::Campaign(_)),
+            cli.no_dotenv
+                || matches!(
+                    &cli.command,
+                    Commands::Campaign(_) | Commands::CollectResults(_)
+                ),
             cli.dry_run,
         )?,
     };
@@ -73,6 +81,7 @@ fn execute(cli: Cli, inherited: Option<Runtime>) -> Result<()> {
         Commands::BootstrapAws(args) => aws::bootstrap(&runtime, args),
         Commands::Compare(args) => analysis::compare(&runtime, args),
         Commands::Results(args) => analysis::results(&runtime, args),
+        Commands::CollectResults(args) => result_bundle::collect(&runtime, args),
         Commands::Export(args) => analysis::export(&runtime, args),
         Commands::List => infra::meta(&runtime, cli::MetaMode::TestCases),
         Commands::Meta { mode } => infra::meta(&runtime, mode),

@@ -40,6 +40,8 @@ pub enum Commands {
     Compare(CompareArgs),
     /// Summarize dstat CSV results from S3 or local files.
     Results(ResultsArgs),
+    /// Collect saved benchmark receipts into environment.json and results.json.
+    CollectResults(CollectResultsArgs),
     /// Export archived metrics in the legacy website format (requires --no-upload).
     Export(ExportArgs),
     /// List available remote and standalone cases.
@@ -87,6 +89,16 @@ pub enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct CollectResultsArgs {
+    /// Manifest identifying the saved environment, builds, and receipt files.
+    #[arg(long)]
+    pub input: PathBuf,
+    /// New directory for the result files.
+    #[arg(long)]
+    pub output: PathBuf,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -486,6 +498,12 @@ pub struct BenchArgs {
     pub workload: WorkloadArgs,
     #[arg(long)]
     pub baseline_bin: Option<PathBuf>,
+    /// Full Git SHA used to build --vector-bin, when known.
+    #[arg(long)]
+    pub vector_revision: Option<String>,
+    /// Full Git SHA used to build --baseline-bin, when known.
+    #[arg(long, requires = "baseline_bin")]
+    pub baseline_revision: Option<String>,
     #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..))]
     pub runs: u32,
     #[arg(long, default_value_t = 1)]

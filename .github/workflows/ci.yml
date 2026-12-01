@@ -23,3 +23,11 @@ jobs:
           target/debug/vth campaign --revision "$GITHUB_SHA"
           --output "$RUNNER_TEMP/vth-campaign"
           --events 1000 --timeout-secs 90
+      - name: Verify collected campaign results
+        run: |
+          cd "$RUNNER_TEMP/vth-campaign/results"
+          jq -e '.architecture == "x86_64" and .logical_cpus > 0' environment.json
+          jq -e --arg environment "$(sha256sum environment.json | cut -d ' ' -f 1)" \
+            '.environment_sha256 == $environment
+             and ([.results[] | select(.subject.name == "vector") | .subject.source_revision] == ["17e017e3c07bca3f2048f7cc4ec618a23d9289c5"])
+             and ([.results[].samples[] | select(.outcome == "passed" and .seconds > 0)] | length == 2)' results.json
