@@ -465,6 +465,11 @@ impl Bundle {
         );
         let case = required(report, "case")?;
         let method = required(report, "method")?;
+        let subject_workers = report["vector_threads"].as_u64().or(trial.subject_workers);
+        let source_chunk_events = report["vector_chunk_size_events"]
+            .as_u64()
+            .or(trial.source_chunk_events);
+        let first_round = trial.round.unwrap_or(1);
         for (index, run) in report["results"].as_array().unwrap().iter().enumerate() {
             let binary_sha = required(run, "binary_sha256")?;
             let subject = self.subject("vector", &json!(binary_sha), &Value::Null)?;
@@ -476,8 +481,8 @@ impl Bundle {
                 "case":case, "kind":"process_benchmark", "subject":subject, "cohort":trial.cohort,
                 "variant":trial.variant.as_deref().or(variant), "config_sha256":run["config_sha256"],
                 "input_sha256":{"fixture":report["input_sha256"]}, "method":method,
-                "settings":{"warmup_runs":report["warmup"], "subject_workers":trial.subject_workers,
-                    "source_chunk_events":trial.source_chunk_events,
+                "settings":{"warmup_runs":report["warmup"], "subject_workers":subject_workers,
+                    "source_chunk_events":source_chunk_events,
                     "harness_cpus":first(&report["environment"]["harness_cpus"], &json!(trial.harness_cpus)),
                     "subject_cpus":trial.subject_cpus},
             });
@@ -485,13 +490,16 @@ impl Bundle {
                 .as_array()
                 .filter(|samples| !samples.is_empty())
                 .context("benchmark has no samples")?;
-            for (round, seconds) in samples.iter().enumerate() {
+            for (offset, seconds) in samples.iter().enumerate() {
                 ensure!(
                     seconds.as_f64().is_some_and(|s| s.is_finite() && s > 0.0),
                     "invalid benchmark duration"
                 );
+                let round = first_round
+                    .checked_add(offset as u64)
+                    .context("benchmark sample round exceeds u64")?;
                 self.add(key.clone(), json!({
-                    "id":format!("{sha}:{index}:{round}"), "round":round + 1, "outcome":"completed",
+                    "id":format!("{sha}:{index}:{offset}"), "round":round, "outcome":"completed",
                     "series":run["label"],
                     "seconds":seconds, "raw_report_sha256":sha,
                     "verification":{"kind":"process_exit_only"},
@@ -676,8 +684,6 @@ pub(crate) fn benchmark(
         .as_str()
         .map(str::to_owned);
     let trial = Trial {
-        subject_workers: report["vector_threads"].as_u64(),
-        source_chunk_events: report["vector_chunk_size_events"].as_u64(),
         // Standalone Vector children inherit the launcher's CPU mask.
         subject_cpus: cpus,
         ..Trial::default()

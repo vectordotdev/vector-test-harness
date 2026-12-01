@@ -1,8 +1,33 @@
-use std::{fs, process::Command};
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
+
+fn collect(dir: &Path, manifest: &Value, output: &str) -> Output {
+    fs::write(
+        dir.join("manifest.json"),
+        serde_json::to_vec(manifest).unwrap(),
+    )
+    .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_vth"))
+        .current_dir(dir)
+        .args([
+            "--root",
+            env!("CARGO_MANIFEST_DIR"),
+            "collect-results",
+            "--input",
+            "manifest.json",
+            "--output",
+            output,
+        ])
+        .output()
+        .unwrap()
+}
 
 #[test]
 fn collect_binds_environment_and_keeps_failed_attempts_by_build() {
@@ -36,27 +61,7 @@ fn collect_binds_environment_and_keeps_failed_attempts_by_build() {
         "builds":{baseline:{"source_revision":baseline_revision},candidate:{"source_revision":candidate_revision}},
         "reports":reports,
     });
-    let run = |manifest: &Value, output: &str| {
-        fs::write(
-            dir.path().join("manifest.json"),
-            serde_json::to_vec(manifest).unwrap(),
-        )
-        .unwrap();
-        Command::new(env!("CARGO_BIN_EXE_vth"))
-            .current_dir(dir.path())
-            .args([
-                "--root",
-                env!("CARGO_MANIFEST_DIR"),
-                "collect-results",
-                "--input",
-                "manifest.json",
-                "--output",
-                output,
-            ])
-            .output()
-            .unwrap()
-    };
-    let output = run(&manifest, "bundle");
+    let output = collect(dir.path(), &manifest, "bundle");
     assert!(
         output.status.success(),
         "{}",
@@ -80,8 +85,78 @@ fn collect_binds_environment_and_keeps_failed_attempts_by_build() {
     assert_eq!(groups[1]["samples"][0]["seconds"], 0.25);
 
     manifest["reports"][0]["sha256"] = json!("f".repeat(64));
-    let output = run(&manifest, "invalid");
+    let output = collect(dir.path(), &manifest, "invalid");
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("receipt SHA-256 mismatch"));
     assert!(!dir.path().join("invalid").exists());
+}
+
+#[test]
+fn collect_benchmark_preserves_settings_and_starting_rounds() {
+    let dir = tempdir().unwrap();
+    let harness = "a".repeat(64);
+    let binary = "b".repeat(64);
+    let revision = "1".repeat(40);
+    let mut reports = Vec::new();
+    for (path, settings, seconds, trial) in [
+        (
+            "small.json",
+            Some((2, 8)),
+            vec![0.25],
+            json!({"round":7,"subject_workers":99,"source_chunk_events":99}),
+        ),
+        (
+            "large.json",
+            Some((4, 1000)),
+            vec![0.31, 0.34],
+            json!({"round":11}),
+        ),
+        (
+            "legacy.json",
+            None,
+            vec![0.27],
+            json!({"subject_workers":2,"source_chunk_events":8}),
+        ),
+    ] {
+        let mut receipt = json!({
+            "schema_version":1, "case":"klog_remap_to_blackhole", "method":"wall-clock-with-streamed-input-v1",
+            "harness_binary_sha256":harness, "harness_revision":revision, "harness_dirty":false,
+            "input_sha256":"c".repeat(64), "warmup":1,
+            "results":[{"binary_sha256":binary, "config_sha256":"d".repeat(64), "seconds":seconds}],
+        });
+        if let Some((workers, chunk)) = settings {
+            receipt["vector_threads"] = json!(workers);
+            receipt["vector_chunk_size_events"] = json!(chunk);
+        }
+        fs::write(dir.path().join(path), serde_json::to_vec(&receipt).unwrap()).unwrap();
+        reports.push(json!({"path":path,"trial":trial}));
+    }
+    let manifest = json!({
+        "schema_version":1, "environment":{"schema_version":1,"os":"linux","architecture":"x86_64"},
+        "harness":{"source_revision":revision,"binary_sha256":harness,"source_dirty":false}, "reports":reports,
+    });
+    let output = collect(dir.path(), &manifest, "bundle");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let data: Value =
+        serde_json::from_slice(&fs::read(dir.path().join("bundle/results.json")).unwrap()).unwrap();
+    let groups = data["results"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    for (workers, chunk, rounds) in [(2, 8, [7, 1]), (4, 1000, [11, 12])] {
+        let group = groups
+            .iter()
+            .find(|group| group["settings"]["subject_workers"] == workers)
+            .unwrap();
+        assert_eq!(group["settings"]["source_chunk_events"], chunk);
+        let actual = group["samples"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|sample| sample["round"].as_u64().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(actual, rounds);
+    }
 }
