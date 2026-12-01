@@ -76,6 +76,7 @@ do not support dry runs.
 | `vth check <case>` | Run a local correctness or delivery check. |
 | `vth matrix` | Run the current cases across supplied product binaries and retain every outcome. |
 | `vth campaign` | Build one harness commit, prepare checksum-pinned Linux runtimes, and run the matrix. |
+| `vth collect-results` | Convert saved receipts into the common result files. |
 | `vth calibrate <tcp\|parsed-json\|http>` | Measure the direct finite producer-to-verifier path. |
 | `vth run` | Provision and run a remote case; `test` is an alias. |
 | `vth teardown` | Destroy a case's cloud resources. |
@@ -182,6 +183,32 @@ binary identities, lock hashes, toolchain, host packages and matrix outcome.
 Build and product environments are isolated; ancestor Cargo configuration is
 rejected. OS package versions are recorded rather than frozen, and timings
 remain unqualified diagnostics.
+
+### Store benchmark results
+
+`vth campaign` writes `environment.json` and `results.json` beside `matrix.json`.
+`vth bench` writes the same pair beside `benchmark.json` in a new output
+directory. For supplied Vector
+binaries, pass `--vector-revision` and optionally `--baseline-revision` to record
+the full Git commits. Campaigns get source commits from the runtime lock when
+available. A missing commit stays `null` and the binary digest identifies the
+build.
+
+Keep each pair together in a new results directory, such as `results/2026-12-01/`.
+`results.json` binds the shared host description by SHA-256 and groups attempts
+by build, case, config, fixture and settings. Each group identifies the measurement method. Its samples retain outcomes and
+raw receipt hashes. Standalone process
+timings record clean completion, with separate check receipts for payload proof.
+
+Use `vth collect-results --input manifest.json --output <new-directory>` to
+import saved `check`, `calibrate` and `bench` receipts. The manifest has
+`schema_version: 1`, a shared `environment` object in the `environment.json`
+format, `harness` with `source_revision`, `binary_sha256` and `source_dirty`, an
+optional `builds` object mapping binary SHA-256 to `source_revision`,
+`package_version` and `package_sha256`, and a `reports` array. Each report has a
+`path` relative to the manifest, an optional expected `sha256` and optional
+`trial` settings such as `cohort`, `variant` and `round`. Calibration receipts
+also need a `case`. A benchmark writeup is optional and maintained separately.
 
 ### Finite workload contract
 

@@ -5,7 +5,7 @@
 mod adapters;
 mod calibration;
 mod docker;
-mod environment;
+pub(crate) mod environment;
 mod fixture;
 mod functional;
 mod metrics;

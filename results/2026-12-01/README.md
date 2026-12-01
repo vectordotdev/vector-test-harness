@@ -12,20 +12,16 @@ Ubuntu 22.04.5, and SMT disabled. Both builds used two Vector workers.
 | Klog, one Remap stage | 1,000,000 input lines | 10 | 6.314 s | 6.221 s | −1.5% |
 | Klog, two Remap stages | 1,000,000 input lines | 10 | 6.837 s | 6.702 s | −2.0% |
 
-The large VRL profile exercises a short path through a large compiled program.
-The TCP receiver verified every record, including canary and warmup. All 42
-Apache regex trials passed exact payload checks and producer/receiver
-qualification. TCP timings span input release through final record verification.
-The direct-path timings are recorded separately.
+The large VRL workload exercises a short path through a large compiled program.
+It completed 6.2× faster with the 1,000-event source chunk setting and 35.7×
+faster with the 8-event setting. Both versions ran on the same host. The
+comparison includes all changes between the two builds.
 
-Separate klog capture checks verified one million output records per build and
-pipeline. The klog timings cover process startup, gzip streaming, reduction and
-shutdown. The observed klog timing ranges overlapped. Wrapped JSON correctness
-passed on both builds. The comparison covers all changes between the two builds.
+All TCP trials verified exact delivery. The regex trials passed headroom and
+batching checks. The klog timing ranges overlapped, and separate full-fixture
+checks verified a million output records per build and pipeline.
 
-[Samples, verification outcomes and SHA provenance](remap-comparison.json)
-include the harness and Vector commits, package and binary hashes, config and
-fixture hashes, and raw receipt hashes.
+[Results and receipt hashes](results.json) · [Shared environment](environment.json)
 
 ## Recreate the large VRL profile
 
@@ -66,7 +62,7 @@ Run `vth --no-dotenv --root "$profile_root" check tcp_to_tcp_performance` with
 `--events 100000 --seed 7 --subject-cpus 6,7 --vector-bin /path/to/vector` and a
 fresh `--output` directory for each trial. Set `VECTOR_CHUNK_SIZE_EVENTS` to
 `1000` or `8`, and pin the harness to CPUs 2–3 with `taskset --cpu-list 2,3`.
-The JSON records the Apache regex qualification settings and the klog run order.
+The result records include the input hashes and measured settings.
 
 [baseline]: https://github.com/vectordotdev/vector/releases/tag/v0.61.0
 [nightly]: https://github.com/vectordotdev/vector/actions/runs/46581427526

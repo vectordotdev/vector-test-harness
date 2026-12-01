@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 use crate::{
     cli::{CampaignArgs, CheckCase},
     delivery::subject::Subject,
+    result_bundle,
     runtime::{sha256, Runtime, INTERRUPTED},
 };
 
@@ -42,6 +43,8 @@ struct Platform {
 #[serde(deny_unknown_fields)]
 struct Distribution {
     version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_revision: Option<String>,
     url: String,
     sha256: String,
     binary: PathBuf,
@@ -93,6 +96,9 @@ impl Lock {
                 "use canonical product names in lock"
             );
             ensure!(!distribution.version.is_empty(), "missing {name} version");
+            if let Some(revision) = &distribution.source_revision {
+                result_bundle::verify_revision(revision)?;
+            }
             let url = distribution
                 .url
                 .strip_prefix("https://")
@@ -498,6 +504,7 @@ fn execute(
     );
     receipt["matrix"]["sha256"] = json!(sha256(&results.join("matrix.json"))?);
     receipt["matrix"]["summary"] = report["summary"].clone();
+    result_bundle::campaign(&results, receipt, &report)?;
     receipt["state"] = json!(if status.success() {
         "finished"
     } else {
@@ -581,6 +588,7 @@ mod tests {
         .unwrap();
         let mut distribution = Distribution {
             version: "1.2.3-1".into(),
+            source_revision: None,
             url: "https://example.invalid/fixture.deb".into(),
             sha256: sha256(&archive).unwrap(),
             binary: "usr/bin/vector".into(),

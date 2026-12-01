@@ -10,6 +10,7 @@
   "subjects": {
     "vector": {
       "version": "0.61.0-1",
+      "source_revision": "17e017e3c07bca3f2048f7cc4ec618a23d9289c5",
       "url": "https://github.com/vectordotdev/vector/releases/download/v0.61.0/vector_0.61.0-1_amd64.deb",
       "sha256": "1cf2bc77f865e05e539c177feb0eb5feee20ee2762ea379f101610c9625fc4b8",
       "binary": "usr/bin/vector"

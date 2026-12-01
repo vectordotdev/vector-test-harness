@@ -22,7 +22,7 @@ pub(super) fn affinity(pid: u32) -> Option<String> {
     field(&read(&format!("/proc/{pid}/status"))?, "Cpus_allowed_list")
 }
 
-pub(super) fn capture() -> Value {
+pub(crate) fn capture() -> Value {
     let os_release = read("/etc/os-release").and_then(|text| {
         text.lines().find_map(|line| {
             line.strip_prefix("PRETTY_NAME=")
@@ -43,6 +43,13 @@ pub(super) fn capture() -> Value {
     let logical_cpus = read("/sys/devices/system/cpu/online")
         .and_then(|text| parse_cpu_list(text.trim()).ok())
         .map(|cpus| cpus.len());
+    let threads_per_core = read("/sys/devices/system/cpu/cpu0/topology/thread_siblings_list")
+        .and_then(|text| parse_cpu_list(text.trim()).ok())
+        .map(|cpus| cpus.len());
+    let instance_type = read("/sys/class/dmi/id/sys_vendor")
+        .filter(|text| text.trim() == "Amazon EC2")
+        .and_then(|_| read("/sys/class/dmi/id/product_name"))
+        .map(|text| text.trim().to_owned());
     let memory_bytes = read("/proc/meminfo")
         .and_then(|text| field(&text, "MemTotal"))
         .and_then(|value| value.strip_suffix("kB").map(str::trim).map(str::to_owned))
@@ -51,6 +58,7 @@ pub(super) fn capture() -> Value {
     json!({
         "os_release":os_release,"kernel_release":kernel_release,
         "cpu_model":cpu_model,"logical_cpus":logical_cpus,"memory_bytes":memory_bytes,
+        "threads_per_core":threads_per_core,"instance_type":instance_type,
         "harness_cpus":affinity(std::process::id()),
         "available_parallelism":std::thread::available_parallelism().ok().map(usize::from),
         "metadata_basis":"Linux procfs/sysfs; unavailable fields are null",
