@@ -45,6 +45,9 @@ include the matching source revision, config hashes and 20 direct-path
 diagnostics. Direct durations are not subtracted. See the
 [finite workload contract](#finite-workload-contract) for measurement details.
 
+See the [December Remap comparison](results/2026-12-01/README.md) for paired
+large-VRL, Apache regex and klog benchmarks against Vector 0.61.0.
+
 ## Setup
 
 Install with Rust **1.94+**:
